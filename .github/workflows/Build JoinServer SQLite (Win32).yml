@@ -1,10 +1,10 @@
-name: Build JoinServer SQLite (Win32)
+name: Build DataServer SQLite (Win32)
 
 on:
   workflow_dispatch:
 
 jobs:
-  build-joinserver:
+  build-dataserver:
     runs-on: windows-latest
 
     steps:
@@ -17,14 +17,12 @@ jobs:
       - name: Extract Server-Download.zip and apply SQLite patch
         shell: pwsh
         run: |
-          Write-Host "=== Files in repo root ==="
-          Get-ChildItem -Name
           if (!(Test-Path "Server-Download.zip")) {
             Write-Error "Missing Server-Download.zip in repo root"
             exit 1
           }
-          if (!(Test-Path "joinserver-sqlite-patch.zip")) {
-            Write-Error "Missing joinserver-sqlite-patch.zip in repo root"
+          if (!(Test-Path "dataserver-sqlite-patch.zip")) {
+            Write-Error "Missing dataserver-sqlite-patch.zip in repo root"
             exit 1
           }
           7z x -y Server-Download.zip -osrc | Out-Null
@@ -32,48 +30,48 @@ jobs:
             Write-Error "7z failed to extract Server-Download.zip"
             exit 1
           }
-          $jsProj = Get-ChildItem -Path "src" -Recurse -Filter "JoinServer.vcxproj" | Select-Object -First 1
-          if (!$jsProj) {
-            Write-Error "JoinServer.vcxproj not found inside Server-Download.zip"
+          $dsProj = Get-ChildItem -Path "src" -Recurse -Filter "DataServer.vcxproj" | Select-Object -First 1
+          if (!$dsProj) {
+            Write-Error "DataServer.vcxproj not found inside Server-Download.zip"
             exit 1
           }
-          $jsDir = $jsProj.DirectoryName
-          Write-Host "JoinServer dir: $jsDir"
-          7z x -y joinserver-sqlite-patch.zip -o"$jsDir" | Out-Null
+          $dsDir = $dsProj.DirectoryName
+          Write-Host "DataServer dir: $dsDir"
+          7z x -y dataserver-sqlite-patch.zip -o"$dsDir" | Out-Null
           if ($LASTEXITCODE -ne 0) {
-            Write-Error "7z failed to extract joinserver-sqlite-patch.zip"
+            Write-Error "7z failed to extract dataserver-sqlite-patch.zip"
             exit 1
           }
 
           Invoke-WebRequest -Uri "https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip" -OutFile "sqlite.zip"
           7z x -y sqlite.zip -osqlite_tmp | Out-Null
-          Copy-Item "sqlite_tmp/sqlite-amalgamation-3460100/sqlite3.c" "$jsDir/sqlite3.c" -Force
-          Copy-Item "sqlite_tmp/sqlite-amalgamation-3460100/sqlite3.h" "$jsDir/sqlite3.h" -Force
+          Copy-Item "sqlite_tmp/sqlite-amalgamation-3460100/sqlite3.c" "$dsDir/sqlite3.c" -Force
+          Copy-Item "sqlite_tmp/sqlite-amalgamation-3460100/sqlite3.h" "$dsDir/sqlite3.h" -Force
 
-      - name: Build JoinServer.exe (Release_EX603|Win32)
+      - name: Build DataServer.exe (Release_EX603|Win32)
         shell: pwsh
         run: |
-          $jsProj = Get-ChildItem -Path "src" -Recurse -Filter "JoinServer.vcxproj" | Select-Object -First 1
-          msbuild $jsProj.FullName `
+          $dsProj = Get-ChildItem -Path "src" -Recurse -Filter "DataServer.vcxproj" | Select-Object -First 1
+          msbuild $dsProj.FullName `
             /p:Configuration=Release_EX603 `
             /p:Platform=Win32 `
             /p:PlatformToolset=v143 `
             /m
 
-      - name: Collect JoinServer.exe artifact
+      - name: Collect DataServer.exe artifact
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path "out" -Force | Out-Null
-          $exe = Get-ChildItem -Path "src" -Recurse -Filter "JoinServer.exe" | Select-Object -First 1
+          $exe = Get-ChildItem -Path "src" -Recurse -Filter "DataServer.exe" | Select-Object -First 1
           if (!$exe) {
-            Write-Error "JoinServer.exe not found after build"
+            Write-Error "DataServer.exe not found after build"
             exit 1
           }
-          Copy-Item $exe.FullName "out/JoinServer.exe" -Force
+          Copy-Item $exe.FullName "out/DataServer.exe" -Force
           Write-Host "Built: $($exe.FullName)"
 
-      - name: Upload JoinServer.exe
+      - name: Upload DataServer.exe
         uses: actions/upload-artifact@v4
         with:
-          name: JoinServer-SQLite-Win32
-          path: out/JoinServer.exe
+          name: DataServer-SQLite-Win32
+          path: out/DataServer.exe
