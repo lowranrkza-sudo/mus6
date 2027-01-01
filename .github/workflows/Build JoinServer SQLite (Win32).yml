@@ -17,6 +17,8 @@ jobs:
       - name: Extract Server-Download.zip and apply SQLite patch
         shell: pwsh
         run: |
+          Write-Host "=== Files in repo root ==="
+          Get-ChildItem -Name
           if (!(Test-Path "Server-Download.zip")) {
             Write-Error "Missing Server-Download.zip in repo root"
             exit 1
@@ -25,19 +27,34 @@ jobs:
             Write-Error "Missing joinserver-sqlite-patch.zip in repo root"
             exit 1
           }
-          Expand-Archive -Path "Server-Download.zip" -DestinationPath "src" -Force
-          $jsDir = "src/Server-Download/JoinServer/JoinServer"
-          Expand-Archive -Path "joinserver-sqlite-patch.zip" -DestinationPath $jsDir -Force
+          7z x -y Server-Download.zip -osrc | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "7z failed to extract Server-Download.zip"
+            exit 1
+          }
+          $jsProj = Get-ChildItem -Path "src" -Recurse -Filter "JoinServer.vcxproj" | Select-Object -First 1
+          if (!$jsProj) {
+            Write-Error "JoinServer.vcxproj not found inside Server-Download.zip"
+            exit 1
+          }
+          $jsDir = $jsProj.DirectoryName
+          Write-Host "JoinServer dir: $jsDir"
+          7z x -y joinserver-sqlite-patch.zip -o"$jsDir" | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "7z failed to extract joinserver-sqlite-patch.zip"
+            exit 1
+          }
 
           Invoke-WebRequest -Uri "https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip" -OutFile "sqlite.zip"
-          Expand-Archive -Path "sqlite.zip" -DestinationPath "sqlite_tmp" -Force
+          7z x -y sqlite.zip -osqlite_tmp | Out-Null
           Copy-Item "sqlite_tmp/sqlite-amalgamation-3460100/sqlite3.c" "$jsDir/sqlite3.c" -Force
           Copy-Item "sqlite_tmp/sqlite-amalgamation-3460100/sqlite3.h" "$jsDir/sqlite3.h" -Force
 
       - name: Build JoinServer.exe (Release_EX603|Win32)
         shell: pwsh
         run: |
-          msbuild "src/Server-Download/JoinServer/JoinServer/JoinServer.vcxproj" `
+          $jsProj = Get-ChildItem -Path "src" -Recurse -Filter "JoinServer.vcxproj" | Select-Object -First 1
+          msbuild $jsProj.FullName `
             /p:Configuration=Release_EX603 `
             /p:Platform=Win32 `
             /p:PlatformToolset=v143 `
@@ -47,7 +64,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path "out" -Force | Out-Null
-          $exe = Get-ChildItem -Path "src/Server-Download/JoinServer" -Recurse -Filter "JoinServer.exe" | Select-Object -First 1
+          $exe = Get-ChildItem -Path "src" -Recurse -Filter "JoinServer.exe" | Select-Object -First 1
           if (!$exe) {
             Write-Error "JoinServer.exe not found after build"
             exit 1
